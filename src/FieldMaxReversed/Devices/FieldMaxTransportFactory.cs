@@ -12,11 +12,8 @@ public static class FieldMaxTransportFactory
         return info.Kind switch
         {
             FieldMaxDeviceKind.Simulated => new SimulatedFieldMaxMeter(info.SerialNumber),
-            FieldMaxDeviceKind.SerialPort => new SerialPortTransport(
-                info.PortName ?? throw new FieldMaxException($"Device '{info.Id}' has no port name.")),
-            FieldMaxDeviceKind.WinUsb => new WinUsbTransport(
-                info.DevicePath ?? throw new FieldMaxException($"Device '{info.Id}' has no device path."),
-                info.SerialNumber),
+            FieldMaxDeviceKind.SerialPort => new SerialPortTransport(info.PortName ?? throw new FieldMaxException($"Device '{info.Id}' has no port name.")),
+            FieldMaxDeviceKind.WinUsb => new WinUsbTransport(info.DevicePath ?? throw new FieldMaxException($"Device '{info.Id}' has no device path."), info.SerialNumber),
             _ => throw new FieldMaxException($"Unknown device kind '{info.Kind}'."),
         };
     }

@@ -65,6 +65,22 @@
             <p id="log" class="log">Ready.</p>
         </section>
 
+        <!-- Wavelength -->
+        <section class="card">
+            <h2>Wavelength</h2>
+            <label class="field">
+                <span>Wavelength (nm)</span>
+                <div class="row">
+                    <input type="number" id="wlInput" value="1064" min="190" max="11000" step="1" />
+                    <button id="btnSetWl" type="button" class="primary" disabled>Set</button>
+                </div>
+            </label>
+            <div class="row buttons">
+                <button id="btnReadWl" type="button" class="ghost" disabled>Read wavelength</button>
+            </div>
+            <p class="hint">Current: <strong id="wlReadout">&mdash;</strong></p>
+        </section>
+
         <!-- Polling -->
         <section class="card">
             <h2>Polling</h2>

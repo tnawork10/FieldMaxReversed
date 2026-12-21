@@ -109,35 +109,39 @@ internal static class WinUsbNative
 
     public const uint CM_GET_DEVICE_INTERFACE_LIST_PRESENT = 0;
     public const uint CR_SUCCESS = 0;
+    public const uint CR_INSUFFICIENT_BUFFER = 0x0A00_0012;
 
-    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
-    public static extern uint CM_Get_Device_Interface_List_SizeW(
-        ref uint RequiredLength, IntPtr InterfaceClassGuid, string DeviceId, uint Flags);
+    /// <summary>
+    /// FieldMaxII device-interface GUID, declared by the vendor INF
+    /// (Drivers\Winusb\FiledMax2.inf, [Dev_AddReg] DeviceInterfaceGUIDs). It is neither the
+    /// standard WinUSB nor the generic USB-device class GUID — enumerating by those returned
+    /// nothing; this is the interface the meter actually registers.
+    /// </summary>
+    public static readonly Guid FieldMaxInterfaceGuid = new("df43976c-fb6e-4988-a5da-2bdc6f3ab443");
 
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
     public static extern uint CM_Get_Device_Interface_ListW(
-        string DeviceId, IntPtr InterfaceClassGuid, System.Text.StringBuilder InterfaceList,
+        string DeviceId, ref Guid InterfaceClassGuid, System.Text.StringBuilder InterfaceList,
         uint BufferLength, uint Flags);
 
     /// <summary>
-    /// Device-interface paths for a device-instance ID (e.g. <c>USB\VID_0D4D&amp;PID_0033\…</c>).
-    /// A NULL class GUID requests every interface class; the returned buffer is a
-    /// double-NUL-terminated list. <c>CreateFile</c>/<c>WinUsb_Initialize</c> need one of these
-    /// <c>\\?\usb#…</c> paths — the instance path alone is not openable.
+    /// Device-interface paths for a device-instance ID (e.g. <c>USB\VID_0D4D&amp;PID_0033\…</c>),
+    /// queried under the FieldMax interface GUID. The returned buffer is a double-NUL-terminated
+    /// list; <c>CreateFile</c>/<c>WinUsb_Initialize</c> need one of these <c>\\?\usb#…</c> paths —
+    /// the instance path alone is not openable.
     /// </summary>
     public static string[] GetDeviceInterfacePaths(string deviceId)
     {
-        uint length = 0;
-        uint result = CM_Get_Device_Interface_List_SizeW(ref length, IntPtr.Zero, deviceId, CM_GET_DEVICE_INTERFACE_LIST_PRESENT);
-        if (result != CR_SUCCESS || length == 0) return Array.Empty<string>();
-
-        for (int attempt = 0; attempt < 2; attempt++)
+        var guid = FieldMaxInterfaceGuid;
+        uint length = 2048;   // interface paths are short; grow on CR_INSUFFICIENT_BUFFER
+        for (int attempt = 0; attempt < 3; attempt++)
         {
             var buffer = new System.Text.StringBuilder((int)length);
-            result = CM_Get_Device_Interface_ListW(deviceId, IntPtr.Zero, buffer, length, CM_GET_DEVICE_INTERFACE_LIST_PRESENT);
+            uint result = CM_Get_Device_Interface_ListW(deviceId, ref guid, buffer, length, CM_GET_DEVICE_INTERFACE_LIST_PRESENT);
             if (result == CR_SUCCESS)
                 return buffer.ToString().Split('\0', StringSplitOptions.RemoveEmptyEntries);
-            length *= 2;   // under-sized buffer — grow once and retry
+            if (result == CR_INSUFFICIENT_BUFFER) { length *= 2; continue; }
+            break;
         }
         return Array.Empty<string>();
     }

@@ -152,6 +152,54 @@ public sealed class FieldMaxSession(IEnumerable<IFieldMaxDeviceSource> sources, 
         }
     }
 
+    // ============================ Wavelength ============================
+
+    /// <summary>Set the meter wavelength (WOO&lt;nm&gt;); the device verifies the echo, then the cached state is refreshed.</summary>
+    public async Task<(bool Ok, string Message, int Wavelength)> SetWaveLengthAsync(int nm, CancellationToken ct = default)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (device is null) return (false, "Not connected.", nm);
+
+            await device.SetWaveLengthAsync(nm, ct);
+            try { state = await device.GetStateAsync(ct); } catch { /* state refresh is best effort */ }
+            logger.LogInformation("Wavelength set to {Nm} nm.", nm);
+            return (true, $"Wavelength set to {nm} nm.", nm);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, ex.Message);
+            return (false, ex.Message, nm);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>Read the current wavelength (bare WOO query).</summary>
+    public async Task<(bool Ok, string Message, int Wavelength)> ReadWaveLengthAsync(CancellationToken ct = default)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (device is null) return (false, "Not connected.", 0);
+
+            int nm = await device.GetWaveLengthAsync(ct);
+            return (true, $"Current wavelength: {nm} nm.", nm);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, ex.Message);
+            return (false, ex.Message, 0);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     // ============================ Polling ============================
 
     /// <summary>Start/stop background power polling at <paramref name="period"/>.</summary>

@@ -11,6 +11,7 @@ public class FieldApiController(FieldMaxSession session) : Controller
 
     public record ConnectRequest(string DeviceId);
     public record PollingRequest(bool Enabled, int? PeriodMs);
+    public record WavelengthRequest(int Nm);
 
     [HttpGet("devices")]
     public async Task<IActionResult> Devices(CancellationToken ct)
@@ -106,6 +107,22 @@ public class FieldApiController(FieldMaxSession session) : Controller
     {
         var (ok, message) = await session.ZeroAsync(ct);
         return Json(new { ok, message });
+    }
+
+    /// <summary>Set the meter wavelength (nm) via WOO&lt;nm&gt;.</summary>
+    [HttpPost("set-wavelength")]
+    public async Task<IActionResult> SetWaveLength([FromBody] WavelengthRequest request, CancellationToken ct)
+    {
+        var (ok, message, wavelength) = await session.SetWaveLengthAsync(request.Nm, ct);
+        return Json(new { ok, message, wavelength });
+    }
+
+    /// <summary>Read the current wavelength (nm) via a bare WOO query.</summary>
+    [HttpGet("read-wavelength")]
+    public async Task<IActionResult> ReadWaveLength(CancellationToken ct)
+    {
+        var (ok, message, wavelength) = await session.ReadWaveLengthAsync(ct);
+        return Json(new { ok, message, wavelength });
     }
 
     /// <summary>Start/stop background power polling at the given period (ms).</summary>

@@ -51,6 +51,8 @@
         $('btnDisconnect').disabled = !isConnected;
         $('btnRead').disabled = !isConnected;
         $('btnZero').disabled = !isConnected;
+        $('btnSetWl').disabled = !isConnected;
+        $('btnReadWl').disabled = !isConnected;
         updatePollUi();
     }
 
@@ -165,6 +167,7 @@
             log('Connect failed: ' + e.message);
         }
         await refreshStatus();
+        if (connected) await readWavelength();   // populate the wavelength readout on connect
     }
 
     async function run(path) {
@@ -177,11 +180,37 @@
         await refreshStatus();
     }
 
+    // --- wavelength set / read ---
+    async function setWavelength() {
+        const nm = parseInt($('wlInput').value, 10);
+        if (!nm) { log('Enter a wavelength (nm).'); return; }
+        try {
+            const res = await post('set-wavelength', { nm });
+            log(res.message || '');
+            if (res.wavelength) { set('wlReadout', res.wavelength + ' nm'); $('wlInput').value = res.wavelength; }
+        } catch (e) {
+            log('Set wavelength failed: ' + e.message);
+        }
+        await refreshStatus();
+    }
+
+    async function readWavelength() {
+        try {
+            const res = await api('read-wavelength');
+            log(res.message || '');
+            if (res.wavelength) { set('wlReadout', res.wavelength + ' nm'); $('wlInput').value = res.wavelength; }
+        } catch (e) {
+            log('Read wavelength failed: ' + e.message);
+        }
+    }
+
     $('btnDetect').addEventListener('click', loadDevices);
     $('btnConnect').addEventListener('click', connect);
     $('btnDisconnect').addEventListener('click', () => run('disconnect'));
     $('btnRead').addEventListener('click', () => run('read'));
     $('btnZero').addEventListener('click', () => run('zero'));
+    $('btnSetWl').addEventListener('click', setWavelength);
+    $('btnReadWl').addEventListener('click', readWavelength);
     $('btnPoll').addEventListener('click', () => setPolling(!pollingOn));
     $('pollPeriodMs').addEventListener('change', () => { if (pollingOn) setPolling(true); });
 

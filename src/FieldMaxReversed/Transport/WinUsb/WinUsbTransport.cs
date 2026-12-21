@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using FieldMaxReversed.Transport.WinUsb;
+using Microsoft.Extensions.Logging;
 
 namespace FieldMaxReversed.Transport.WinUsb;
 
