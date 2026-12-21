@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>FieldMaxReversed.Web</RootNamespace>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- The OpenTelemetry stack pulls Microsoft.Extensions 11.x, whose packages warn they
+         haven't been "tested" against net8.0-windows. They run fine — silence the noise. -->
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FieldMaxReversed\FieldMaxReversed.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Process" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting"></PackageReference>
+    <PackageReference Include="OpenTelemetry.Resources.Host"></PackageReference>
+    <PackageReference Include="OpenTelemetry.Resources.OperatingSystem"></PackageReference>
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol"></PackageReference>
+  </ItemGroup>
+
+</Project>

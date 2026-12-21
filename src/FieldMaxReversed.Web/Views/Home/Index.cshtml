@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FieldMaxReversed — FieldMaxII control</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span class="logo">FM2</span>
+            <div>
+                <h1>FieldMaxII control</h1>
+                <p>Reversed protocol driver &mdash; no FieldMax2Lib.dll</p>
+            </div>
+        </div>
+        <span id="connBadge" class="badge off">Disconnected</span>
+    </header>
+
+    <main class="grid">
+        <!-- Connection -->
+        <section class="card">
+            <h2>Connection</h2>
+            <label class="field">
+                <span>FieldMax device</span>
+                <div class="row">
+                    <select id="deviceSelect"></select>
+                    <button id="btnDetect" type="button" class="ghost">Detect</button>
+                </div>
+            </label>
+            <div class="row buttons">
+                <button id="btnConnect" type="button" class="primary">Connect</button>
+                <button id="btnDisconnect" type="button" class="ghost" disabled>Disconnect</button>
+            </div>
+            <p class="hint">Connected: <strong id="deviceLabel">&mdash;</strong></p>
+        </section>
+
+        <!-- Status -->
+        <section class="card">
+            <h2>Status</h2>
+            <div class="readout-wrap">
+                <div id="powerReadout" class="readout">&mdash;</div>
+                <div id="readMeta" class="read-meta">no reading yet &mdash; press &ldquo;Read data&rdquo;</div>
+            </div>
+            <dl class="status-grid">
+                <div><dt>Meter</dt><dd id="meterType">&mdash;</dd></div>
+                <div><dt>Probe</dt><dd id="probe">&mdash;</dd></div>
+                <div><dt>Wavelength</dt><dd id="wavelength">&mdash;</dd></div>
+                <div><dt>Mode</dt><dd id="mode">&mdash;</dd></div>
+                <div><dt>Range</dt><dd id="range">&mdash;</dd></div>
+                <div><dt>Power</dt><dd id="powerState">&mdash;</dd></div>
+                <div><dt>Auto-range</dt><dd id="autoRange">&mdash;</dd></div>
+                <div><dt>Averaging</dt><dd id="averaging">&mdash;</dd></div>
+            </dl>
+        </section>
+
+        <!-- Controls -->
+        <section class="card">
+            <h2>Controls</h2>
+            <div class="row buttons">
+                <button id="btnRead" type="button" class="primary" disabled>Read data</button>
+                <button id="btnZero" type="button" class="ghost" disabled>Set zero</button>
+            </div>
+            <p id="log" class="log">Ready.</p>
+        </section>
+
+        <!-- Polling -->
+        <section class="card">
+            <h2>Polling</h2>
+            <label class="field">
+                <span>Update period (ms)</span>
+                <div class="row">
+                    <input type="number" id="pollPeriodMs" value="500" min="50" step="50" />
+                </div>
+            </label>
+            <div class="row buttons">
+                <button id="btnPoll" type="button" class="primary" disabled>Enable polling</button>
+            </div>
+            <p class="hint">Last update: <strong id="pollUpdated">&mdash;</strong></p>
+        </section>
+    </main>
+
+    <script src="~/js/app.js" asp-append-version="true"></script>
+</body>
+</html>

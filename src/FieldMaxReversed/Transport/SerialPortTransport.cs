@@ -10,55 +10,50 @@ namespace FieldMaxReversed.Transport;
 /// directly onto a serial connection. Defaults (115200 8N1, DTR/RTS asserted) suit a
 /// USB-CDC / serial-enabled FieldMaxII; override the ctor arguments for other links.
 /// </remarks>
-public sealed class SerialPortTransport : IFieldMaxTransport
+public sealed class SerialPortTransport(
+    string portName,
+    int baudRate = 115200,
+    int dataBits = 8,
+    Parity parity = Parity.None,
+    StopBits stopBits = StopBits.One,
+    bool dtrEnable = true,
+    bool rtsEnable = true,
+    int readTimeoutMs = 2000,
+    int writeTimeoutMs = 1000) : IFieldMaxTransport
 {
-    private readonly SerialPort _port;
-    private bool _disposed;
-
-    public SerialPortTransport(
-        string portName,
-        int baudRate = 115200,
-        int dataBits = 8,
-        Parity parity = Parity.None,
-        StopBits stopBits = StopBits.One,
-        bool dtrEnable = true,
-        bool rtsEnable = true,
-        int readTimeoutMs = 2000,
-        int writeTimeoutMs = 1000)
+    SerialPort port = new(portName, baudRate, parity, dataBits, stopBits)
     {
-        _port = new SerialPort(portName, baudRate, parity, dataBits, stopBits)
-        {
-            DtrEnable = dtrEnable,
-            RtsEnable = rtsEnable,
-            ReadTimeout = readTimeoutMs,
-            WriteTimeout = writeTimeoutMs,
-            NewLine = "\r\n",
-        };
-    }
+        DtrEnable = dtrEnable,
+        RtsEnable = rtsEnable,
+        ReadTimeout = readTimeoutMs,
+        WriteTimeout = writeTimeoutMs,
+        NewLine = "\r\n",
+    };
+    bool disposed;
 
     /// <summary>The underlying serial stream.</summary>
-    public Stream Stream => _port.BaseStream;
+    public Stream Stream => port.BaseStream;
 
-    public bool IsOpen => _port is { IsOpen: true };
+    public bool IsOpen => port is { IsOpen: true };
 
-    public string Name => _port.PortName;
+    public string Name => port.PortName;
 
     public void Open()
     {
-        if (!_port.IsOpen) _port.Open();
+        if (!port.IsOpen) port.Open();
     }
 
     public void Close()
     {
-        if (_port.IsOpen) _port.Close();
+        if (port.IsOpen) port.Close();
     }
 
-    public void Drain() => _port.DiscardInBuffer();
+    public void Drain() => port.DiscardInBuffer();
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        _port.Dispose();
+        if (disposed) return;
+        disposed = true;
+        port.Dispose();
     }
 }

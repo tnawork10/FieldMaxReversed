@@ -1,0 +1,172 @@
+:root {
+    --bg: #0f1115;
+    --card: #171a21;
+    --card-border: #262b36;
+    --text: #e6e9ef;
+    --muted: #9aa4b2;
+    --accent: #4f8cff;
+    --accent-2: #35c48e;
+    --warn: #ffb454;
+    --radius: 12px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+}
+
+.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--card-border);
+    background: linear-gradient(180deg, #14171d, #0f1115);
+}
+
+.brand { display: flex; align-items: center; gap: 14px; }
+
+.logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    letter-spacing: .5px;
+}
+
+.brand h1 { font-size: 18px; margin: 0; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+
+.badge {
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.badge.ok {
+    background: rgba(53, 196, 142, .15);
+    color: var(--accent-2);
+    border: 1px solid rgba(53, 196, 142, .4);
+}
+.badge.off {
+    background: rgba(154, 164, 178, .12);
+    color: var(--muted);
+    border: 1px solid var(--card-border);
+}
+
+.grid {
+    display: grid;
+    gap: 20px;
+    padding: 24px 28px;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    padding: 20px;
+}
+
+.card h2 {
+    margin: 0 0 16px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+}
+
+.field { display: block; margin-bottom: 16px; }
+.field > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+
+.row { display: flex; gap: 10px; align-items: center; }
+.row.buttons { margin-top: 4px; }
+
+select,
+input[type="number"],
+input[type="text"] {
+    flex: 1;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #10131a;
+    color: var(--text);
+    border: 1px solid var(--card-border);
+    font-size: 14px;
+}
+
+button {
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter .15s, border-color .15s, color .15s;
+}
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--accent); color: #fff; }
+button.primary:not(:disabled):hover { filter: brightness(1.12); }
+button.ghost { background: transparent; color: var(--text); border-color: var(--card-border); }
+button.ghost:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }
+
+.hint { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
+.hint strong { color: var(--text); }
+
+.readout-wrap { text-align: center; padding: 8px 0 18px; }
+
+.readout {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 44px;
+    font-weight: 700;
+    color: var(--accent-2);
+    line-height: 1.1;
+    word-break: break-all;
+}
+.readout.marker { color: var(--warn); font-size: 30px; }
+
+.read-meta {
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 6px;
+    font-family: Consolas, monospace;
+}
+
+.status-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 20px;
+    margin: 0;
+}
+.status-grid > div {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--card-border);
+    padding-top: 8px;
+}
+.status-grid dt {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+}
+.status-grid dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; }
+
+.log {
+    margin: 14px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    min-height: 18px;
+    font-family: Consolas, monospace;
+}

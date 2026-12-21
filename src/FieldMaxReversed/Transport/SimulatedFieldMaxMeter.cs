@@ -12,33 +12,32 @@ namespace FieldMaxReversed.Transport;
 /// Command handling mirrors the reversed protocol: <c>dsp</c>/<c>dst</c> control
 /// streaming, <c>pwr1</c> replies "1", <c>dmp</c> returns the 32-field state dump
 /// terminated by <c>+++</c>, <c>zer</c> replies "OK", <c>WOO…</c>/<c>RNG…</c> reply
-/// <c>&lt;set&gt;,&lt;min&gt;,&lt;max&gt;</c>. <c>dst</c> queues a burst of data packets.
+/// <c>&lt;set&gt;,&lt;min&gt;,&lt;max&gt;</c>. <c>dst</c> arms continuous packet generation.
 /// </remarks>
-public sealed class SimulatedFieldMaxMeter : IFieldMaxTransport
+public sealed class SimulatedFieldMaxMeter(string serialNumber = "FM2-SIM-0001") : IFieldMaxTransport
 {
-    readonly SimulatedMeterStream _stream;
-    int _wavelength = 1064;
-    bool _disposed;
+    SimulatedMeterStream? stream;
+    int wavelength = 1064;
+    bool disposed;
 
-    public SimulatedFieldMaxMeter(string serialNumber = "FM2-SIM-0001")
-    {
-        SerialNumber = serialNumber;
-        _stream = new SimulatedMeterStream(this);
-    }
+    public string SerialNumber { get; } = serialNumber;
 
-    public string SerialNumber { get; }
+    /// <summary>The simulator's byte stream. Created on first use — a primary-constructor
+    /// class cannot reference <c>this</c> from a field initializer, and the stream needs
+    /// the meter back-reference to dispatch commands.</summary>
+    SimulatedMeterStream MeterStream => stream ??= new SimulatedMeterStream(this);
 
-    public Stream Stream => _stream;
-    public bool IsOpen => _stream.Opened;
+    public Stream Stream => MeterStream;
+    public bool IsOpen => stream?.Opened == true;
     public string Name => "simulated";
 
-    public void Open() => _stream.Opened = true;
-    public void Close() => _stream.Opened = false;
-    public void Drain() => _stream.Drain();
+    public void Open() => MeterStream.Opened = true;
+    public void Close() => MeterStream.Opened = false;
+    public void Drain() => MeterStream.Drain();
 
     /// <summary>Queue <paramref name="count"/> encoded data packets (simulated streaming).</summary>
     public void EmitDataPackets(int count, float startValue = 1.0f, float step = 0.05f)
-        => _stream.EmitPackets(count, startValue, step);
+        => MeterStream.EmitPackets(count, startValue, step);
 
     /// <summary>The 32-field dmp state dump the simulator returns (overridable).</summary>
     public string StateDump { get; set; } = DefaultDump;
@@ -56,9 +55,10 @@ public sealed class SimulatedFieldMaxMeter : IFieldMaxTransport
         var cmd = line.Trim();
         if (cmd.Length == 0) return null;
 
-        // Internal streaming control — no reply; dst starts a burst of packets.
-        if (cmd.Equals("dsp", StringComparison.OrdinalIgnoreCase)) return null;
-        if (cmd.Equals("dst", StringComparison.OrdinalIgnoreCase)) { EmitDataPackets(8); return null; }
+        // Internal streaming control — no reply. dst arms continuous packet generation,
+        // dsp disarms it (the device re-sends dst after every query).
+        if (cmd.Equals("dsp", StringComparison.OrdinalIgnoreCase)) { MeterStream.Streaming = false; return null; }
+        if (cmd.Equals("dst", StringComparison.OrdinalIgnoreCase)) { MeterStream.Streaming = true; return null; }
 
         if (cmd.Equals("pwr1", StringComparison.OrdinalIgnoreCase) ||
             cmd.Equals("pwr", StringComparison.OrdinalIgnoreCase) ||
@@ -74,8 +74,8 @@ public sealed class SimulatedFieldMaxMeter : IFieldMaxTransport
         if (cmd.StartsWith("WOO", StringComparison.OrdinalIgnoreCase))
         {
             var arg = cmd[3..];
-            if (int.TryParse(arg, out var nm)) { _wavelength = nm; return $"{nm},190,11000\r\n"; }
-            return $"{_wavelength},190,11000\r\n";   // bare query -> last set / default
+            if (int.TryParse(arg, out var nm)) { wavelength = nm; return $"{nm},190,11000\r\n"; }
+            return $"{wavelength},190,11000\r\n";   // bare query -> last set / default
         }
 
         if (cmd.StartsWith("RNG", StringComparison.OrdinalIgnoreCase))
@@ -87,9 +87,9 @@ public sealed class SimulatedFieldMaxMeter : IFieldMaxTransport
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        _stream.Dispose();
+        if (disposed) return;
+        disposed = true;
+        stream?.Dispose();
     }
 }
 
@@ -98,17 +98,30 @@ public sealed class SimulatedFieldMaxMeter : IFieldMaxTransport
 /// CR/LF); replies and data packets are queued for the device to read. Reads poll
 /// (yielding to the cancellation token) so device-side timeouts work.
 /// </summary>
-sealed class SimulatedMeterStream : Stream
+sealed class SimulatedMeterStream(SimulatedFieldMaxMeter meter) : Stream
 {
-    readonly SimulatedFieldMaxMeter _meter;
-    readonly Queue<byte> _out = new();
-    readonly List<byte> _cmd = new();
-    readonly object _gate = new();
-    bool _disposed;
-
-    internal SimulatedMeterStream(SimulatedFieldMaxMeter meter) => _meter = meter;
+    readonly Queue<byte> pending = new();
+    readonly List<byte> cmd = new();
+    readonly object gate = new();
+    bool disposed;
 
     internal bool Opened { get; set; }
+
+    /// <summary>When true, every empty read fabricates the next measurement packet (mimics the
+    /// real meter's continuous <c>dst</c> streaming) so polling keeps producing values.</summary>
+    internal bool Streaming { get; set; }
+
+    int emitCount;
+    const float EmitStart = 1.0f, EmitStep = 0.05f;
+
+    /// <summary>Queue the next simulated measurement packet. Caller must hold <c>gate</c>.</summary>
+    void GenerateNext()
+    {
+        var p = new DataPacket(EmitStart + emitCount * EmitStep);
+        emitCount++;
+        foreach (var b in FieldMaxPacketCodec.Encode(p)) pending.Enqueue(b);
+        Monitor.PulseAll(gate);
+    }
 
     public override bool CanRead => true;
     public override bool CanWrite => true;
@@ -123,29 +136,30 @@ sealed class SimulatedMeterStream : Stream
             byte b = buffer[offset + i];
             if (b is (byte)'\r' or (byte)'\n')
             {
-                if (_cmd.Count > 0)
+                if (cmd.Count > 0)
                 {
-                    var line = Encoding.ASCII.GetString(_cmd.ToArray());
-                    _cmd.Clear();
-                    var resp = _meter.HandleCommand(line);
+                    var line = Encoding.ASCII.GetString(cmd.ToArray());
+                    cmd.Clear();
+                    var resp = meter.HandleCommand(line);
                     if (resp != null) Enqueue(Encoding.ASCII.GetBytes(resp));
                 }
             }
-            else _cmd.Add(b);
+            else cmd.Add(b);
         }
     }
 
     public override int Read(byte[] buffer, int offset, int count)
     {
-        lock (_gate)
+        lock (gate)
         {
-            while (_out.Count == 0)
+            while (pending.Count == 0)
             {
-                if (!Opened || _disposed) return 0;
-                Monitor.Wait(_gate, 200);
+                if (!Opened || disposed) return 0;
+                if (Streaming) { GenerateNext(); continue; }
+                Monitor.Wait(gate, 200);
             }
-            int n = Math.Min(count, _out.Count);
-            for (int i = 0; i < n; i++) buffer[offset + i] = _out.Dequeue();
+            int n = Math.Min(count, pending.Count);
+            for (int i = 0; i < n; i++) buffer[offset + i] = pending.Dequeue();
             return n;
         }
     }
@@ -155,15 +169,16 @@ sealed class SimulatedMeterStream : Stream
         while (true)
         {
             int n;
-            lock (_gate)
+            lock (gate)
             {
-                if (_out.Count > 0)
+                if (pending.Count > 0)
                 {
-                    n = Math.Min(count, _out.Count);
-                    for (int i = 0; i < n; i++) buffer[offset + i] = _out.Dequeue();
+                    n = Math.Min(count, pending.Count);
+                    for (int i = 0; i < n; i++) buffer[offset + i] = pending.Dequeue();
                     return n;
                 }
-                if (!Opened || _disposed) return 0;
+                if (!Opened || disposed) return 0;
+                if (Streaming) { GenerateNext(); continue; }
             }
             await Task.Delay(5, cancellationToken).ConfigureAwait(false);
         }
@@ -174,15 +189,16 @@ sealed class SimulatedMeterStream : Stream
         while (true)
         {
             int n;
-            lock (_gate)
+            lock (gate)
             {
-                if (_out.Count > 0)
+                if (pending.Count > 0)
                 {
-                    n = Math.Min(buffer.Length, _out.Count);
-                    for (int i = 0; i < n; i++) buffer.Span[i] = _out.Dequeue();
+                    n = Math.Min(buffer.Length, pending.Count);
+                    for (int i = 0; i < n; i++) buffer.Span[i] = pending.Dequeue();
                     return n;
                 }
-                if (!Opened || _disposed) return 0;
+                if (!Opened || disposed) return 0;
+                if (Streaming) { GenerateNext(); continue; }
             }
             await Task.Delay(5, cancellationToken).ConfigureAwait(false);
         }
@@ -190,28 +206,30 @@ sealed class SimulatedMeterStream : Stream
 
     void Enqueue(byte[] bytes)
     {
-        lock (_gate)
+        lock (gate)
         {
-            foreach (var b in bytes) _out.Enqueue(b);
-            Monitor.PulseAll(_gate);
+            foreach (var b in bytes) pending.Enqueue(b);
+            Monitor.PulseAll(gate);
         }
     }
 
     internal void Drain()
     {
-        lock (_gate) _out.Clear();
+        // Discard buffered output AND disarm continuous generation, so a following read
+        // genuinely sees no data (the device re-arms streaming with dst).
+        lock (gate) { pending.Clear(); Streaming = false; }
     }
 
     internal void EmitPackets(int count, float startValue, float step)
     {
-        lock (_gate)
+        lock (gate)
         {
             for (int i = 0; i < count; i++)
             {
                 var p = new DataPacket(startValue + i * step);
-                foreach (var b in FieldMaxPacketCodec.Encode(p)) _out.Enqueue(b);
+                foreach (var b in FieldMaxPacketCodec.Encode(p)) pending.Enqueue(b);
             }
-            Monitor.PulseAll(_gate);
+            Monitor.PulseAll(gate);
         }
     }
 
@@ -221,10 +239,10 @@ sealed class SimulatedMeterStream : Stream
 
     protected override void Dispose(bool disposing)
     {
-        if (!_disposed)
+        if (!disposed)
         {
-            _disposed = true;
-            lock (_gate) Monitor.PulseAll(_gate);
+            disposed = true;
+            lock (gate) Monitor.PulseAll(gate);
         }
         base.Dispose(disposing);
     }

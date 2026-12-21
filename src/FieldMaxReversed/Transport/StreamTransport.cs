@@ -5,20 +5,11 @@ namespace FieldMaxReversed.Transport;
 /// a file-backed replay, or a WinUSB stream adapter). Useful for driving the actual
 /// USB device without <c>FieldMax2Lib.dll</c>, or for recording/replaying a session.
 /// </summary>
-public sealed class StreamTransport : IFieldMaxTransport
+public sealed class StreamTransport(Stream stream, bool ownsStream = true) : IFieldMaxTransport
 {
-    private readonly Stream _stream;
-    private readonly bool _ownsStream;
+    public Stream Stream => stream;
 
-    public StreamTransport(Stream stream, bool ownsStream = true)
-    {
-        _stream = stream ?? throw new ArgumentNullException(nameof(stream));
-        _ownsStream = ownsStream;
-    }
-
-    public Stream Stream => _stream;
-
-    public bool IsOpen => _stream.CanRead;
+    public bool IsOpen => stream.CanRead;
 
     public string Name => "stream";
 
@@ -29,12 +20,12 @@ public sealed class StreamTransport : IFieldMaxTransport
     public void Drain()
     {
         // Best-effort: drop whatever is immediately available without blocking.
-        if (_stream.CanRead)
+        if (stream.CanRead)
         {
             var scratch = new byte[256];
             try
             {
-                while (_stream.Read(scratch, 0, scratch.Length) > 0) { }
+                while (stream.Read(scratch, 0, scratch.Length) > 0) { }
             }
             catch { /* non-blocking best effort */ }
         }
@@ -42,6 +33,6 @@ public sealed class StreamTransport : IFieldMaxTransport
 
     public void Dispose()
     {
-        if (_ownsStream) _stream.Dispose();
+        if (ownsStream) stream.Dispose();
     }
 }

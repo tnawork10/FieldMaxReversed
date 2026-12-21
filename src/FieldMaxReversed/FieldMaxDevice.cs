@@ -17,21 +17,20 @@ namespace FieldMaxReversed;
 /// <see cref="QueryAsync"/> (dsp → drain → command → reply → dst) so stale packets
 /// don't pollute the reply.
 /// </remarks>
-public sealed class FieldMaxDevice : IDisposable
+public sealed class FieldMaxDevice(IFieldMaxTransport transport) : IDisposable
 {
-    readonly IFieldMaxTransport _transport;
-    readonly Stream _stream;
+    Stream? meterStream;
+
+    /// <summary>
+    /// The transport stream, captured lazily: WinUSB's stream only exists after
+    /// <see cref="IFieldMaxTransport.Open"/>, so the constructor must not touch it.
+    /// </summary>
+    Stream MeterStream => meterStream ??= transport.Stream;
     static readonly Encoding Ascii = Encoding.ASCII;
-    bool _disposed;
+    bool disposed;
 
-    public FieldMaxDevice(IFieldMaxTransport transport)
-    {
-        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
-        _stream = transport.Stream;
-    }
-
-    public bool IsConnected => _transport.IsOpen;
-    public string TransportName => _transport.Name;
+    public bool IsConnected => transport.IsOpen;
+    public string TransportName => transport.Name;
 
     /// <summary>Command-reply timeout (§4.5: PackagedSendReply waits 10×50 ms ≈ 500 ms).</summary>
     public TimeSpan ReplyTimeout { get; set; } = TimeSpan.FromMilliseconds(500);
@@ -44,7 +43,7 @@ public sealed class FieldMaxDevice : IDisposable
     /// <summary>Open, power on (verify "1"), and enter streaming. Mirrors the connection manager's Connect.</summary>
     public async Task ConnectAsync(CancellationToken ct = default)
     {
-        if (!_transport.IsOpen) _transport.Open();
+        if (!transport.IsOpen) transport.Open();
 
         var reply = await RequestAsync(FieldMaxCommands.Pwr1, ct).ConfigureAwait(false);
         if (!reply.TrimStart().StartsWith('1'))
@@ -55,10 +54,10 @@ public sealed class FieldMaxDevice : IDisposable
 
     public async Task DisconnectAsync(CancellationToken ct = default)
     {
-        if (!_transport.IsOpen) return;
+        if (!transport.IsOpen) return;
         try { await SendCommandAsync(FieldMaxCommands.Dsp, ct).ConfigureAwait(false); }
         catch (Exception) { /* best effort */ }
-        _transport.Close();
+        transport.Close();
     }
 
     /// <summary>dsp → dst: stop then restart streaming (fm2LibSync, minus the optional flush).</summary>
@@ -74,8 +73,8 @@ public sealed class FieldMaxDevice : IDisposable
     public async Task SendCommandAsync(string command, CancellationToken ct = default)
     {
         var bytes = Ascii.GetBytes(command + "\r\n");
-        await _stream.WriteAsync(bytes, 0, bytes.Length, ct).ConfigureAwait(false);
-        await _stream.FlushAsync(ct).ConfigureAwait(false);
+        await MeterStream.WriteAsync(bytes, 0, bytes.Length, ct).ConfigureAwait(false);
+        await MeterStream.FlushAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>Read one CR/LF-terminated reply line.</summary>
@@ -89,9 +88,25 @@ public sealed class FieldMaxDevice : IDisposable
         {
             while (true)
             {
-                int n = await _stream.ReadAsync(one, 0, 1, cts.Token).ConfigureAwait(false);
+                int n = await MeterStream.ReadAsync(one, 0, 1, cts.Token).ConfigureAwait(false);
                 if (n == 0) break;                 // stream closed
-                char c = (char)one[0];
+
+                byte b = one[0];
+                if ((b & FieldMaxPacketCodec.HeaderBit) != 0)
+                {
+                    // A streamed data packet leaked into the reply window — consume the
+                    // remaining 7 bytes so the ASCII reply stays clean. (WinUSB has no
+                    // input-buffer discard, so this is where packets get demuxed out.)
+                    bool eof = false;
+                    for (int k = 1; k < FieldMaxPacketCodec.WireSize; k++)
+                    {
+                        if (await MeterStream.ReadAsync(one, 0, 1, cts.Token).ConfigureAwait(false) == 0) { eof = true; break; }
+                    }
+                    if (eof) break;
+                    continue;
+                }
+
+                char c = (char)b;
                 if (c == '\n') break;
                 if (c != '\r') sb.Append(c);
             }
@@ -117,7 +132,7 @@ public sealed class FieldMaxDevice : IDisposable
     public async Task<string> QueryAsync(string command, CancellationToken ct = default)
     {
         await SendCommandAsync(FieldMaxCommands.Dsp, ct).ConfigureAwait(false);
-        _transport.Drain();
+        transport.Drain();
         await SendCommandAsync(command, ct).ConfigureAwait(false);
         var reply = await ReadReplyAsync(ReplyTimeout, ct).ConfigureAwait(false);
         await SendCommandAsync(FieldMaxCommands.Dst, ct).ConfigureAwait(false);
@@ -137,7 +152,7 @@ public sealed class FieldMaxDevice : IDisposable
         {
             while (filled < wire.Length)
             {
-                int n = await _stream.ReadAsync(wire, filled, wire.Length - filled, cts.Token).ConfigureAwait(false);
+                int n = await MeterStream.ReadAsync(wire, filled, wire.Length - filled, cts.Token).ConfigureAwait(false);
                 if (n == 0) throw new FieldMaxTimeoutException($"Stream closed mid-packet ({filled}/{wire.Length} bytes).");
                 filled += n;
             }
@@ -197,8 +212,8 @@ public sealed class FieldMaxDevice : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        _transport.Dispose();
+        if (disposed) return;
+        disposed = true;
+        transport.Dispose();
     }
 }

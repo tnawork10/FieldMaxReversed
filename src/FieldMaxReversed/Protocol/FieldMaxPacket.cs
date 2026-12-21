@@ -67,7 +67,7 @@ public readonly struct DataPacket
 /// <item><c>b[1..6]</c> payload — low 7 bits of each decoded byte.</item>
 /// <item><c>b[7]</c> checksum — <c>(sum(b[0..6])) &amp; 0x7F</c>.</item>
 /// </list>
-/// Multi-byte fields are little-endian (x86/ARM); <see cref="Encode"/>/<see cref="TryDecode"/>
+/// Multi-byte fields are little-endian (x86/ARM); <see cref="Encode(DataPacket)"/>/<see cref="TryDecode"/>
 /// are exact round-trips over the six payload bytes plus the attention flag.
 /// </remarks>
 public static class FieldMaxPacketCodec

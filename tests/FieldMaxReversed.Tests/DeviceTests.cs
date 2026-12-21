@@ -39,7 +39,7 @@ public class DeviceTests
         var meter = new SimulatedFieldMaxMeter();
         using var device = new FieldMaxDevice(meter);
         await device.ConnectAsync();
-        meter.Drain(); // drop the queued burst
+        meter.Drain(); // stop continuous generation + drop buffered output
         device.DataTimeout = TimeSpan.FromMilliseconds(120);
 
         await Assert.ThrowsAsync<FieldMaxTimeoutException>(

@@ -1,5 +1,13 @@
 <Solution>
+  <Folder Name="/.Solution Items/">
+    <File Path="Directory.Packages.props" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/FieldMaxReversed/FieldMaxReversed.csproj" />
+    <Project Path="src/FieldMaxReversed.Demo/FieldMaxReversed.Demo.csproj" />
+    <Project Path="src/FieldMaxReversed.Web/FieldMaxReversed.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FieldMaxReversed.Tests/FieldMaxReversed.Tests.csproj" />
   </Folder>
 </Solution>
